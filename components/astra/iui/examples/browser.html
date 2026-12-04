@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AstraIUI checklist</title>
+<link rel="stylesheet" href="../src/astra_iui/web/iui.css">
+<main id="card" style="max-width: 42rem; margin: 2rem auto; padding: 0 1rem"></main>
+<script type="module">
+  import { mount } from '../src/astra_iui/web/iui.mjs';
+  const host = document.querySelector('#card');
+  // A static example in the same shape as a snapshot from IuiStore.
+  const snapshot = {
+    document: {
+      title: 'Draft review',
+      description: 'The string <b>review</b> is displayed as text.',
+      purpose: 'display',
+      layout: 'stack',
+      blocks: [{
+        id: 'tasks', type: 'checklist', title: 'Checklist', text: '',
+        items: [{id: 'read', label: 'Read the draft', description: ''}],
+      }],
+    },
+    revision: 0, state: {'tasks/read': false}, outputs: {},
+  };
+  const view = mount(host, snapshot, {
+    onChange(patch) {
+      Object.assign(snapshot.state, patch);
+      view.refresh(snapshot);
+      view.setStatus(snapshot.state['tasks/read'] ? 'Checked' : 'Unchecked');
+    },
+  });
+  if (new URLSearchParams(location.search).has('smoke')) {
+    host.querySelector('input[type=checkbox]').click();
+    host.dataset.result = host.querySelector('b') === null && snapshot.state['tasks/read'] === true
+      ? 'pass' : 'fail';
+  }
+</script>
+</html>

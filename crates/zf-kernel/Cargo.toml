@@ -1,0 +1,32 @@
+[package]
+name = "zf-kernel"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+chrono.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+subtle.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tower.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+zf-core = { path = "../zf-core" }
+zf-jobs = { path = "../zf-jobs" }
+zf-knowledge = { path = "../zf-knowledge" }
+zf-plugins = { path = "../zf-plugins" }
+zf-providers = { path = "../zf-providers" }
+zf-storage = { path = "../zf-storage" }
+zf-tools = { path = "../zf-tools" }
+
+

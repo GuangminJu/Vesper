@@ -1,0 +1,12 @@
+[build-system]
+requires = ['setuptools>=77']
+build-backend = 'setuptools.build_meta'
+
+[project]
+name = 'auto-model-router'
+version = '0.1.0'
+description = 'Offline model eligibility, ranking and routing diagnostics'
+readme = 'README.md'
+requires-python = '>=3.10'
+license = 'CC0-1.0'
+license-files = ['LICENSE']

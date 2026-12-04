@@ -1,0 +1,20 @@
+.choice-source { display: none !important; }
+.choice-trigger {
+  display: inline-flex; min-height: 33px; min-width: 0; max-width: 100%; align-items: center;
+  justify-content: space-between; gap: 10px; padding: 6px 11px; text-align: left;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--card, var(--panel));
+  color: inherit; font: inherit; font-size: .93em; overflow-wrap: anywhere;
+}
+.choice-trigger::after { content: ""; width: 6px; height: 6px; flex: 0 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; opacity: .7; margin: -3px 2px 0 0 }
+.choice-trigger:hover:not(:disabled), .choice-trigger[aria-expanded="true"] { border-color: var(--accent); }
+.choice-list {
+  margin: 6px 0; inset: auto; position-area: bottom span-left; position-try-fallbacks: flip-block, flip-inline;
+  min-width: max(160px, anchor-size(width)); max-width: min(420px, calc(100vw - 30px));
+  max-height: min(45vh,330px); overflow: auto; padding: 5px; border: 1px solid var(--line);
+  border-radius: 12px; color: inherit; background: var(--card, var(--panel)); box-shadow: 0 14px 36px #10153238;
+}
+.choice-list:popover-open { display: grid; animation: choice-arrive 145ms ease-out; }
+.choice-list button { display: block; text-align: left; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; color: inherit; background: transparent; font: inherit; font-size: 13px; overflow-wrap: anywhere; }
+.choice-list button:is(:hover,:focus-visible,[aria-selected="true"]) { background: var(--accent-soft, var(--line)); color: var(--accent-ink, inherit); }
+@keyframes choice-arrive { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .choice-list:popover-open {animation:none} }

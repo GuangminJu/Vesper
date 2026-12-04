@@ -1,0 +1,36 @@
+[package]
+name = "zf-cli"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "zf"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zf-core = { path = "../zf-core" }
+zf-apps = { path = "../zf-apps" }
+zf-automation = { path = "../zf-automation" }
+zf-browser = { path = "../zf-browser" }
+zf-kernel = { path = "../zf-kernel" }
+zf-jobs = { path = "../zf-jobs" }
+zf-knowledge = { path = "../zf-knowledge" }
+zf-media = { path = "../zf-media" }
+zf-plugins = { path = "../zf-plugins" }
+zf-storage = { path = "../zf-storage" }
+zf-system = { path = "../zf-system" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_System_Console"] }
+

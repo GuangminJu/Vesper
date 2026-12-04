@@ -1,0 +1,43 @@
+[server]
+host = "127.0.0.1"
+port = 18641
+admin_token_env = "ZF_ADMIN_TOKEN"
+
+[storage]
+data_dir = "data"
+
+[runtime]
+max_turns = 32
+max_tool_calls_per_turn = 8
+tool_timeout_secs = 60
+run_timeout_secs = 900
+max_tool_output_chars = 24000
+# token_budget = 200000
+
+[policy]
+workspace_root = "."
+allow_write = false
+allow_shell = false
+denied_paths = ["private", ".git", "node_modules", "target"]
+
+[[providers]]
+id = "openai-main"
+kind = "openai"
+base_url = "https://api.openai.com/v1"
+model = "gpt-4.1-mini"
+api_key_env = "OPENAI_API_KEY"
+default = true
+timeout_secs = 120
+# temperature = 0.2
+# max_tokens = 4096
+
+# Anthropic example:
+# [[providers]]
+# id = "anthropic-main"
+# kind = "anthropic"
+# base_url = "https://api.anthropic.com"
+# model = "claude-sonnet-4-5"
+# api_key_env = "ANTHROPIC_API_KEY"
+# default = false
+# timeout_secs = 120
+

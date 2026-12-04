@@ -1,0 +1,43 @@
+[package]
+name = "zf-desktop"
+version = "0.1.10"
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version = "1.92"
+
+[target.'cfg(windows)'.dependencies]
+async-trait.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+clap.workspace = true
+cookie = "0.18"
+dom_query = "0.30"
+reqwest.workspace = true
+ring = "0.17"
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+toml.workspace = true
+toml_edit = "0.22"
+uuid.workspace = true
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
+windows = { workspace = true, features = ["Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell"] }
+zf-core = { path = "../zf-core" }
+zf-kernel = { path = "../zf-kernel" }
+zf-plugins = { path = "../zf-plugins" }
+zf-media = { path = "../zf-media" }
+zf-providers = { path = "../zf-providers" }
+zf-storage = { path = "../zf-storage" }
+zf-tools = { path = "../zf-tools" }
+tao = "0.38"
+wry = { version = "0.58", default-features = false }
+webview2-com = "0.39"
+url = "2"
+

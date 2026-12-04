@@ -1,0 +1,981 @@
+/* ============================================================================
+ * 设计令牌
+ *
+ * 全插件只用这一套时长与缓动。任何地方需要动画，都引用这里的变量，
+ * 不写裸的 200ms / ease-in-out —— 节奏不统一是 UI 显廉价的头号原因。
+ *
+ * --zf-fast  120ms  hover / 按压 / 小状态切换
+ * --zf-base  200ms  窗口进出、面板切换
+ * --zf-slow  320ms  画布整体位移、布局重排
+ * ========================================================================== */
+.zf-shell,
+.zf-overlay {
+  --zf-fast: 120ms;
+  --zf-base: 200ms;
+  --zf-slow: 320ms;
+  /* 进场：先快后慢，有落定感；退场：先慢后快，干脆。 */
+  --zf-ease-in: cubic-bezier(.22, 1, .36, 1);
+  --zf-ease-out: cubic-bezier(.4, 0, 1, 1);
+  --zf-ease-move: cubic-bezier(.22, 1, .36, 1);
+  /* 抬升层次：静止 / hover / 拖动。 */
+  --zf-shadow-rest: 0 6px 18px -10px rgba(0, 0, 0, .45);
+  --zf-shadow-hover: 0 12px 28px -12px rgba(0, 0, 0, .55);
+  --zf-shadow-drag: 0 22px 48px -16px rgba(0, 0, 0, .65);
+  --zf-radius-card: 12px;
+  --zf-radius-inner: 8px;
+}
+
+.zf-toolbar-sub {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zf-spacer { flex: 1; }
+
+/* 实时帧率：正常偏灰，掉到 45 以下变黄提醒。 */
+.zf-fps {
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.zf-fps.is-low { color: var(--dsw-alias-state-warn-primary); }
+
+/* 手动打开文件预览的弹层。 */
+.zf-open-file { margin-right: 4px; }
+.zf-dialog-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .42);
+  animation: zf-fade var(--zf-fast) var(--zf-ease-in) both;
+}
+.zf-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 420px;
+  max-width: calc(100vw - 48px);
+  padding: 18px 20px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-card);
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: var(--zf-shadow-drag);
+  animation: zf-bloom var(--zf-base) var(--zf-ease-in) both;
+}
+.zf-dialog-title { font-weight: 600; font-size: 13px; }
+.zf-dialog-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.zf-dialog-suggest-item {
+  padding: 4px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.zf-dialog-suggest-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+
+/* 会话页左上角的悬浮小按钮。 */
+.zf-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background .14s ease, color .14s ease, border-color .14s ease;
+}
+.zf-launcher:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l2);
+}
+.zf-launcher:active { transform: scale(.95); }
+.zf-close-btn {
+  padding: 3px 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: var(--dsw-alias-button-tool-bar-fill);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.zf-close-btn:hover { background: var(--dsw-alias-interactive-bg-hover); }
+@keyframes zf-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes zf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 卡片出现：轻微上浮，绝不动 transform 的定位轴（定位在 style 上）。 */
+@keyframes zf-rise {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 浮动窗出现：缩放 + 淡入，像从会话里"长"出来。 */
+@keyframes zf-bloom {
+  from { opacity: 0; transform: scale(.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.zf-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  animation: zf-shell-in var(--zf-slow) var(--zf-ease-in) both;
+}
+@keyframes zf-shell-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 只有"复位"这种离散动作才给世界层过渡；平移缩放必须零延迟。 */
+.zf-world.is-settling {
+  transition: transform var(--zf-slow) var(--zf-ease-in);
+}
+.zf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.zf-toolbar-title { font-weight: 600; }
+.zf-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  /**
+   * 纯色底，**没有点阵**。
+   *
+   * 点阵原本是为了"看得出画布在动"，但它是缩放掉帧的主因：
+   * 几千像素见方的重复渐变在每帧 transform 变化时都要重新光栅化。
+   * 直接去掉，缩放路径上不再有任何大面积绘制。
+   */
+  background: var(--dsw-alias-bg-base);
+}
+.zf-surface:active { cursor: grabbing; }
+.zf-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  /**
+   * 缩放/平移期间把这一层提升为合成层，交给 GPU 做变换。
+   *
+   * 不提升时浏览器要在每次 transform 变化后重绘内部所有窗口（圆角、
+   * 边框、阴影、文字），缩放必然掉帧。只在交互期间加 will-change，
+   * 结束后摘掉，避免长期占用显存。
+   */
+  will-change: transform;
+  /* 世界层不画任何背景：所有绘制性开销都在缩放路径上，能省则省。 */
+}
+
+/* 窗口右下角的缩放手柄。 */
+.zf-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: .55;
+  transition: opacity .15s ease;
+}
+.zf-resize:hover { opacity: 1; }
+.zf-resize::before,
+.zf-resize::after {
+  content: '';
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  border-right: 1.5px solid var(--dsw-alias-label-tertiary);
+  border-bottom: 1.5px solid var(--dsw-alias-label-tertiary);
+  width: 5px;
+  height: 5px;
+}
+.zf-resize::after { width: 9px; height: 9px; opacity: .5; }
+.zf-links {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  /* 关键：物理会把窗口推到布局边界之外，SVG 绝不能裁剪线的末端，
+     否则看起来就是「连线断开」。
+     注意**不能**同时给 width/height:100% 和 viewBox —— 那会让 CSS 尺寸
+     与用户坐标尺度不一致，整层线被等比压缩，看起来从错误原点发散。 */
+  overflow: visible;
+}
+
+/* 连线图例：默认只有一个小圆钮，悬停展开。 */
+.zf-legend { position: relative; display: inline-flex; align-items: center; }
+.zf-legend-toggle {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+.zf-legend-toggle:hover { border-color: var(--dsw-alias-border-l2); color: var(--dsw-alias-label-secondary); }
+.zf-legend-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 132px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-inner);
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: var(--zf-shadow-hover);
+  animation: zf-fade var(--zf-fast) var(--zf-ease-in) both;
+}
+.zf-legend-row { display: flex; align-items: center; gap: 8px; }
+.zf-legend-line { flex: none; overflow: visible; }
+.zf-legend-label { font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
+
+/* 连线图层永远在窗口下面，绝不盖住卡片。 */
+.zf-links-back {
+  z-index: 0;
+}
+.zf-world > .zf-card,
+.zf-world > .zf-artifact,
+.zf-world > .zf-interaction {
+  z-index: 2;
+}
+/* ============================================================================
+ * 连线分色
+ *
+ * 四种关系各一种颜色 + 一种线型。颜色是主要区分手段，但**不能只靠颜色**：
+ * 色弱用户、灰度截图、模糊投影下红绿会糊成一样，所以每类同时带线型差异
+ * （实线 / 长虚线 / 短虚线）和端点形状差异。
+ *
+ *   委派（父子）  品牌色   实线 2.5px   三角箭头
+ *   终端          成功绿   实线 2px     圆点
+ *   文件          警告橙   长虚线      方块
+ *   交互          错误红   短虚线      空心圆
+ * ========================================================================== */
+.zf-shell,
+.zf-overlay {
+  --zf-link-delegate: var(--dsw-alias-brand-primary);
+  --zf-link-terminal: var(--dsw-alias-state-success-primary);
+  --zf-link-file: var(--dsw-alias-state-warn-primary);
+  --zf-link-interaction: var(--dsw-alias-state-error-primary);
+}
+
+.zf-link {
+  fill: none;
+  stroke: var(--zf-link-delegate);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: .9;
+  transition: stroke .2s ease, opacity .2s ease;
+}
+.zf-arrow-head { fill: var(--zf-link-delegate); }
+
+/* 终端：实线 + 圆点端点 */
+.zf-link-terminal {
+  stroke: var(--zf-link-terminal);
+  stroke-width: 2;
+}
+.zf-dot-terminal { fill: var(--zf-link-terminal); }
+
+/* 文件：长虚线 + 方块端点 */
+.zf-link-file {
+  stroke: var(--zf-link-file);
+  stroke-width: 2;
+  stroke-dasharray: 8 4;
+}
+.zf-square-file { fill: var(--zf-link-file); }
+
+/* 交互：短虚线 + 空心圆端点 */
+.zf-link-interaction {
+  stroke: var(--zf-link-interaction);
+  stroke-width: 2;
+  stroke-dasharray: 3 4;
+}
+.zf-ring-interaction {
+  fill: none;
+  stroke: var(--zf-link-interaction);
+  stroke-width: 2;
+}
+
+/* 关闭分色时的中性连线。 */
+.zf-link-plain {
+  stroke: var(--dsw-alias-label-tertiary);
+  stroke-width: 2;
+  stroke-dasharray: none;
+}
+
+/* 已完成：降透明度；进行中：保持不透明并轻微流动。 */
+.zf-link.is-done { opacity: .38; }
+.zf-link.is-active {
+  animation: zf-link-flow 2s linear infinite;
+}
+@keyframes zf-link-flow {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: -24; }
+}
+
+.zf-shell.is-interacting .zf-card,
+.zf-shell.is-interacting .zf-artifact {
+  /* 交互期间降级阴影：大面积模糊在缩放时是重绘大头。 */
+  box-shadow: 0 2px 6px -3px rgba(0, 0, 0, .35) !important;
+}
+
+.zf-card {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-card);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--zf-shadow-rest);
+  overflow: hidden;
+  animation: zf-rise var(--zf-base) var(--zf-ease-in) both;
+  transition: box-shadow var(--zf-fast) var(--zf-ease-in),
+              border-color var(--zf-fast) var(--zf-ease-in),
+              transform var(--zf-fast) var(--zf-ease-in);
+  touch-action: none;
+}
+.zf-card-child {
+  border-style: dashed;
+  background: var(--dsw-alias-bg-layer-2);
+}
+.zf-card:hover {
+  border-color: var(--dsw-alias-border-l2);
+  box-shadow: var(--zf-shadow-hover);
+}
+.zf-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+}
+.zf-drag-handle {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.zf-drag-handle:active { cursor: grabbing; }
+.zf-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.zf-card-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 12px;
+}
+.zf-card-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+}
+.zf-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.zf-row { display: flex; flex-direction: column; gap: 2px; }
+.zf-row-user .zf-text {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--dsw-specific-bubble);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.zf-row-assistant .zf-text {
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+}
+/* 只有纯文本段落才保留换行；Markdown 容器交给各自的元素处理。 */
+.zf-row-assistant .zf-text:not(.zf-md) { white-space: pre-wrap; }
+.zf-reasoning {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  font-style: italic;
+}
+.zf-reasoning summary { cursor: pointer; }
+.zf-reasoning p { margin: 2px 0 0; white-space: pre-wrap; }
+.zf-tool-line {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.zf-hint { margin: 0; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.zf-error { color: var(--dsw-alias-state-error-primary); }
+.zf-card-foot {
+  display: flex;
+  align-items: stretch;
+  padding: 10px 12px 12px;
+  background: transparent;
+  border-top: none;
+}
+
+/* 一体化输入面板：输入区与发送按钮共用一块底，按钮嵌在右内侧。 */
+.zf-composer {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 7px 8px 7px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-inner);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .25);
+  transition: border-color var(--zf-fast) var(--zf-ease-in),
+              box-shadow var(--zf-fast) var(--zf-ease-in);
+}
+.zf-composer:hover { border-color: var(--dsw-alias-border-l2); }
+.zf-composer:focus-within {
+  border-color: var(--dsw-focus-ring-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-focus-ring-color) 18%, transparent);
+}
+
+/* 输入框本身去掉所有外框，融进面板。 */
+.zf-composer-field {
+  flex: 1;
+  min-width: 0;
+  min-height: 20px;
+  max-height: 106px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  resize: none;
+  overflow-y: auto;
+}
+
+/* 嵌在输入面板里的圆形动作按钮。 */
+.zf-composer-action {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-button-primary-text, #fff);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--zf-fast) var(--zf-ease-in),
+              transform var(--zf-fast) var(--zf-ease-in),
+              opacity var(--zf-fast) var(--zf-ease-in);
+}
+.zf-composer-action:hover { filter: brightness(1.08); }
+.zf-composer-action:active { transform: scale(.92); }
+.zf-composer-action:disabled {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+  opacity: .8;
+}
+.zf-composer-action.is-stop {
+  background: var(--dsw-alias-state-error-primary);
+  color: #fff;
+}
+
+/* 输入区做成一块悬浮的浅色面板，四周都有间隙。 */
+.zf-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-inner);
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  box-shadow: 0 1px 2px -1px rgba(0, 0, 0, .25);
+  transition: border-color var(--zf-fast) var(--zf-ease-in),
+              box-shadow var(--zf-fast) var(--zf-ease-in);
+}
+.zf-input:hover { border-color: var(--dsw-alias-border-l2); }
+.zf-input:focus {
+  outline: none;
+  border-color: var(--dsw-focus-ring-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-focus-ring-color) 18%, transparent);
+}
+/* 问询窗等处的独立文本域（会话卡片已经改用一体化 composer）。 */
+.zf-textarea {
+  resize: none;
+  line-height: 18px;
+  min-height: 34px;
+  max-height: 106px;
+  overflow-y: auto;
+  font-family: inherit;
+}
+
+/* 会话卡片内的极简 Markdown。 */
+.zf-md { display: flex; flex-direction: column; gap: 5px; }
+.zf-md-p { margin: 0; white-space: pre-wrap; word-break: break-word; line-height: 1.55; }
+.zf-md-h { margin: 4px 0 1px; font-weight: 700; line-height: 1.35; }
+.zf-md-h1 { font-size: 15px; }
+.zf-md-h2 { font-size: 14px; }
+.zf-md-h3 { font-size: 13px; }
+.zf-md-h4 { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.zf-md-h:first-child { margin-top: 0; }
+.zf-md strong { font-weight: 700; }
+.zf-md-ul,
+.zf-md-ol { margin: 0; padding-left: 18px; }
+.zf-md-ul li,
+.zf-md-ol li { margin: 2px 0; line-height: 1.5; }
+
+/* 表格：卡片窄，允许横向滚动，不撑破布局。 */
+.zf-md-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-inner);
+}
+.zf-md-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11.5px;
+}
+.zf-md-table th,
+.zf-md-table td {
+  padding: 3px 7px;
+  text-align: left;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  white-space: nowrap;
+}
+.zf-md-table th {
+  background: var(--dsw-alias-bg-layer-2);
+  font-weight: 600;
+}
+.zf-md-table tr:last-child td { border-bottom: none; }
+.zf-md-code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--dsw-alias-markdown-inline-code);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.zf-md-pre {
+  margin: 0;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--dsw-alias-markdown-code-block);
+  overflow-x: auto;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.zf-md-pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: none;
+  padding: 0;
+}
+.zf-md-link { color: var(--dsw-alias-brand-primary); text-decoration: underline; }
+
+.zf-link-artifact {
+  stroke: var(--dsw-alias-brand-primary);
+  stroke-width: 2.5;
+  opacity: .75;
+}
+.zf-link-artifact.is-done { opacity: .3; }
+
+
+.zf-send, .zf-model-btn, .zf-icon-btn, .zf-option {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: var(--dsw-alias-button-tool-bar-fill);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background var(--zf-fast) var(--zf-ease-in),
+              border-color var(--zf-fast) var(--zf-ease-in),
+              transform var(--zf-fast) var(--zf-ease-in);
+}
+.zf-send {
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-button-primary-text, #fff);
+  border-color: transparent;
+  min-height: 34px;
+  border-radius: var(--zf-radius-inner);
+  box-shadow: 0 1px 3px -1px rgba(0, 0, 0, .3);
+}
+.zf-send:disabled { opacity: .45; cursor: default; }
+.zf-send:active { transform: scale(.97); }
+.zf-model-btn { min-height: 34px; border-radius: var(--zf-radius-inner); }
+.zf-model-btn:hover, .zf-icon-btn:hover, .zf-option:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.zf-icon-btn { padding: 2px 6px; line-height: 1.2; }
+/* 关闭按钮：hover 时提示这是"移除"这个破坏性动作。 */
+.zf-icon-close:hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+  border-color: transparent;
+}
+.zf-model-wrap { position: relative; }
+.zf-model-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  min-width: 140px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-overlay);
+  box-shadow: 0 8px 22px -12px rgba(0,0,0,.6);
+}
+.zf-model-item {
+  padding: 4px 6px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.zf-model-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+
+.zf-artifact {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  /* 高度由内联样式决定（用户可拖拽右下角缩放），这里不能再限制上限。 */
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--zf-radius-card);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--zf-shadow-hover);
+  overflow: hidden;
+  /* 进场由组件自己用 transition 驱动（见 ArtifactWindow），这里只留状态过渡。 */
+  transition: opacity var(--zf-base) var(--zf-ease-out),
+              box-shadow var(--zf-base) var(--zf-ease-out);
+}
+.zf-artifact.is-done {
+  opacity: .55;
+  filter: saturate(.85);
+}
+.zf-artifact.is-error { border-color: var(--dsw-alias-state-error-primary); }
+.zf-artifact-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+}
+.zf-artifact-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--dsw-alias-label-primary);
+}
+.zf-artifact-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+
+/* 产物窗多了关闭按钮与种类标签。 */
+.zf-artifact-kind {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+}
+.zf-artifact-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--zf-fast) var(--zf-ease-in),
+              color var(--zf-fast) var(--zf-ease-in);
+}
+.zf-artifact-close:hover {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* 终端窗：一条命令一块，块之间留缝。 */
+.zf-term-block { margin-bottom: 10px; }
+.zf-term-block:last-child { margin-bottom: 0; }
+.zf-term-cmd {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 3px 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-primary);
+  word-break: break-all;
+}
+.zf-term-cmd.is-error { color: var(--dsw-alias-state-error-primary); }
+.zf-term-prompt { color: var(--dsw-alias-brand-primary); flex: none; }
+
+/* 文件窗：一次操作一块，最新在上。 */
+.zf-file-block {
+  margin-bottom: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--dsw-alias-border-l1);
+}
+.zf-file-block:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+.zf-file-block-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.zf-file-op {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+.zf-file-err { color: var(--dsw-alias-state-error-primary); font-size: 10px; }
+.zf-pre {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--dsw-alias-label-primary);
+}
+.zf-add { background: var(--dsw-alias-file-diff-added-bg); color: var(--dsw-alias-label-primary); }
+.zf-del { background: var(--dsw-alias-file-diff-deleted-bg); color: var(--dsw-alias-label-primary); }
+.zf-term {
+  background: var(--dsw-alias-markdown-code-block);
+  border-radius: 6px;
+  padding: 6px;
+  color: var(--dsw-alias-label-primary);
+}
+.zf-actions { display: flex; gap: 6px; margin-top: 6px; }
+.zf-question { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.zf-option { text-align: left; }
+.zf-option.is-on {
+  background: var(--dsw-alias-button-primary-dimmed);
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.zf-settings { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 16px; }
+.zf-settings-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.zf-settings-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.zf-settings-title { font-weight: 600; font-size: 13px; }
+.zf-settings-desc { color: var(--dsw-alias-label-secondary); font-size: 12px; }
+.zf-switch {
+  flex: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-3);
+  cursor: pointer;
+  transition: background var(--zf-base) var(--zf-ease-in),
+              border-color var(--zf-base) var(--zf-ease-in);
+}
+.zf-switch[aria-checked="true"] {
+  background: var(--dsw-alias-button-primary-fill);
+  border-color: transparent;
+}
+.zf-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .16s cubic-bezier(.22,1,.36,1);
+}
+.zf-switch[aria-checked="true"] .zf-switch-knob { transform: translateX(18px); }
+.zf-number {
+  flex: none;
+  width: 74px;
+  padding: 4px 6px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+/* 入场只做透明度：绝不碰 transform，否则会覆盖内联的 translate3d 定位，
+   导致所有卡片堆在 (0,0)——这正是之前"神秘黑框"的原因。 */
+@keyframes zf-pop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 展开/收起：高度过渡只在切换瞬间生效，其余时间不做布局动画。 */
+.zf-card.is-resizing-height {
+  transition: height var(--zf-base) var(--zf-ease-in),
+              box-shadow var(--zf-fast) var(--zf-ease-in),
+              border-color var(--zf-fast) var(--zf-ease-in);
+  overflow: hidden;
+}
+/* 拖动中的卡片按 1.02 抬起，所以过渡必须是快而准的。 */
+.zf-card.is-settling {
+  transition: transform var(--zf-base) var(--zf-ease-in),
+              box-shadow var(--zf-base) var(--zf-ease-in);
+}
+
+/* 拖动中的卡片：抬起来。 */
+.zf-card.is-dragging {
+  box-shadow: var(--zf-shadow-drag);
+  border-color: var(--dsw-alias-border-l2);
+  z-index: 20;
+}
+
+/* 运行中的状态点：缓慢呼吸，只在 running 时跑。 */
+.zf-dot.is-running {
+  animation: zf-pulse 2s ease-in-out infinite;
+}
+@keyframes zf-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); opacity: 1; }
+  50% { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); opacity: .78; }
+}
+
+/* 细滚动条：暗色主题下不刺眼。 */
+.zf-card-body::-webkit-scrollbar,
+.zf-artifact-body::-webkit-scrollbar,
+.zf-md-pre::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.zf-card-body::-webkit-scrollbar-thumb,
+.zf-artifact-body::-webkit-scrollbar-thumb,
+.zf-md-pre::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--dsw-alias-scrollbar-bg-l2);
+}
+.zf-card-body::-webkit-scrollbar-thumb:hover,
+.zf-artifact-body::-webkit-scrollbar-thumb:hover {
+  background: var(--dsw-alias-scrollbar-hover-l2);
+}
+.zf-card-body::-webkit-scrollbar-track,
+.zf-artifact-body::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zf-card, .zf-artifact, .zf-world, .zf-dot,
+  .zf-send, .zf-model-btn, .zf-icon-btn, .zf-option,
+  .zf-switch, .zf-switch-knob, .zf-launcher {
+    animation: none !important;
+    transition: none !important;
+  }
+  .zf-dot.is-running { animation: none !important; }
+  .zf-link, .zf-link-artifact { transition: none !important; }
+  .zf-link.is-active { animation: none !important; }
+  .zf-world.is-settling { transition: none !important; }
+}
+

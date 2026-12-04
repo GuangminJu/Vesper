@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Vesper Browser Controls</title>
+<style>
+:root { color-scheme: light; font: 14px system-ui; --bg: #f1f4f8; --ink: #1c2434; --muted: #4e5b74; --field: #fff; --line: #c6cfde; --focus: #4c49a3; }
+:root[data-dark] { color-scheme: dark; --bg: #1a1d27; --ink: #f3f5ff; --muted: #b5bfd4; --field: #252a37; --line: #4a546c; --focus: #b4b1ff; }
+body { margin: 0; padding: 9px 10px 4px; color: var(--ink); background: var(--bg); }
+form { display: flex; align-items: center; gap: 6px; }
+input, button { color: inherit; font: inherit; height: 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--field); box-sizing: border-box; }
+input { flex: 1; min-width: 0; padding: 0 10px; }
+button { min-width: 34px; padding: 0 8px; cursor: pointer; }
+button:disabled { opacity: .48; cursor: default; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+#status { margin: 5px 2px 0; color: var(--muted); font-size: 12px; }
+#status[data-error] { color: var(--ink); font-weight: 600; }
+</style>
+<form id="controls">
+  <button id="back" type="button" disabled>←</button>
+  <button id="forward" type="button" disabled>→</button>
+  <button id="reload" type="button" disabled>↻</button>
+  <input id="address" type="text" inputmode="url" spellcheck="false" autocomplete="off" maxlength="8192" autofocus>
+  <button id="go" type="submit"></button>
+</form>
+<p id="status" role="status"></p>
+<script>
+const strings = {
+  en: { back:"Back", forward:"Forward", reload:"Reload", address:"Web address", go:"Go",
+    loading:"Loading…", idle:"Private session · Website sign-ins end when this window closes.",
+    invalid:"Enter an HTTPS address. Localhost also supports HTTP.", failed:"Could not load this page. Check the address or reload." },
+  zh: { back:"后退", forward:"前进", reload:"刷新", address:"网页地址", go:"打开",
+    loading:"正在加载…", idle:"隐私浏览 · 关闭窗口会结束网站登录。",
+    invalid:"请输入 HTTPS 地址。本机地址也支持 HTTP。", failed:"网页加载失败，请检查地址或刷新。" },
+};
+const input = document.querySelector("#address");
+const status = document.querySelector("#status");
+const send = (type, params) => window.ipc.postMessage(JSON.stringify({type, ...params}));
+let labels, editing = false;
+let current = { address: null, status: "idle", back: false, forward: false };
+
+function updateBrowser(state) {
+  current = state;
+  if (state.address && !editing && state.status !== "invalid") input.value = state.address;
+  document.querySelector("#back").disabled = !state.back;
+  document.querySelector("#forward").disabled = !state.forward;
+  document.querySelector("#reload").disabled = !state.address;
+  status.textContent = labels[state.status];
+  status.toggleAttribute("data-error", ["invalid", "failed"].includes(state.status));
+}
+function configure(options) {
+  const lang = options.chinese ? "zh" : "en";
+  document.documentElement.lang = lang;
+  document.documentElement.toggleAttribute("data-dark", options.dark);
+  labels = strings[lang];
+  for (const id of ["back", "forward", "reload", "address", "go"]) {
+    const control = document.getElementById(id);
+    control.title = labels[id];
+    control.setAttribute("aria-label", labels[id]);
+  }
+  document.querySelector("#go").textContent = labels.go;
+  input.placeholder = "https://";
+  updateBrowser(current);
+}
+configure(__VESPER_OPTIONS__);
+send("ready");
+for (const action of ["back", "forward", "reload"]) {
+  document.getElementById(action).addEventListener("click", () => {
+    editing = false;
+    send(action);
+  });
+}
+input.addEventListener("input", () => { editing = true; });
+document.querySelector("#controls").addEventListener("submit", event => {
+  event.preventDefault();
+  const value = input.value.trim();
+  if (!value) return;
+  const address = /^localhost(?::\d+)?(?:[\/?#]|$)/i.test(value) || /^127\.0\.0\.1(?::\d+)?(?:[\/?#]|$)/.test(value)
+    ? "http://" + value : /^[a-z][a-z\d+.-]*:/i.test(value) ? value : "https://" + value;
+  editing = false;
+  send("go", {address});
+});
+document.addEventListener("keydown", event => {
+  if (event.ctrlKey && event.key.toLowerCase() === "l") {
+    event.preventDefault();
+    input.focus();
+    input.select();
+  }
+});
+</script>
+</html>

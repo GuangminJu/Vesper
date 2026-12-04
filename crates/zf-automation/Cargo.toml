@@ -1,0 +1,16 @@
+[package]
+name = "zf-automation"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+image.workspace = true
+serde.workspace = true
+zf-core = { path = "../zf-core" }
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
